@@ -1,31 +1,35 @@
--- Multi Chat schema
+-- Multi Chat: safe alignment with the existing conversations schema.
+-- Does not drop tables or delete existing messages/conversations.
 create table if not exists public.profiles (
  id uuid primary key references auth.users(id) on delete cascade,
  username text unique not null,
  display_name text not null default 'User',
+ avatar_url text,
  created_at timestamptz not null default now()
 );
-create table if not exists public.chats (
+create table if not exists public.conversations (
  id uuid primary key default gen_random_uuid(),
- name text,
- is_group boolean not null default false,
+ kind text not null default 'direct',
+ title text,
  created_by uuid not null references auth.users(id) on delete cascade,
  created_at timestamptz not null default now()
 );
-create table if not exists public.chat_members (
- chat_id uuid not null references public.chats(id) on delete cascade,
+create table if not exists public.conversation_members (
+ conversation_id uuid not null references public.conversations(id) on delete cascade,
  user_id uuid not null references auth.users(id) on delete cascade,
+ role text not null default 'member',
  joined_at timestamptz not null default now(),
- primary key(chat_id,user_id)
+ primary key(conversation_id,user_id)
 );
 create table if not exists public.messages (
  id uuid primary key default gen_random_uuid(),
- chat_id uuid not null references public.chats(id) on delete cascade,
- user_id uuid not null references auth.users(id) on delete cascade,
+ conversation_id uuid not null references public.conversations(id) on delete cascade,
+ sender_id uuid not null references auth.users(id) on delete cascade,
  body text not null check(length(body) between 1 and 4000),
  created_at timestamptz not null default now()
 );
-create index if not exists messages_chat_created_idx on public.messages(chat_id,created_at);
+create index if not exists messages_conversation_created_idx on public.messages(conversation_id,created_at);
+
 create or replace function public.make_username(raw text, user_id uuid)
 returns text language plpgsql immutable as $$
 declare candidate text;
@@ -50,31 +54,41 @@ end;
 $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users for each row execute procedure public.handle_new_user();
-create or replace function public.is_chat_creator(target_chat uuid)
-returns boolean language sql security definer set search_path=public
-as $$ select exists(select 1 from public.chats c where c.id=target_chat and c.created_by=auth.uid()); $$;
+
+create or replace function public.is_conversation_member(target_id uuid)
+returns boolean language sql stable security definer set search_path=public
+as $$ select exists(select 1 from public.conversation_members cm where cm.conversation_id=target_id and cm.user_id=auth.uid()); $$;
+create or replace function public.is_conversation_creator(target_id uuid)
+returns boolean language sql stable security definer set search_path=public
+as $$ select exists(select 1 from public.conversations c where c.id=target_id and c.created_by=auth.uid()); $$;
+
 alter table public.profiles enable row level security;
-alter table public.chats enable row level security;
-alter table public.chat_members enable row level security;
+alter table public.conversations enable row level security;
+alter table public.conversation_members enable row level security;
 alter table public.messages enable row level security;
+
 drop policy if exists "profiles readable to signed in users" on public.profiles;
 create policy "profiles readable to signed in users" on public.profiles for select to authenticated using(true);
 drop policy if exists "users update own profile" on public.profiles;
 create policy "users update own profile" on public.profiles for update to authenticated using(id=auth.uid()) with check(id=auth.uid());
-drop policy if exists "members read chats" on public.chats;
-create policy "members read chats" on public.chats for select to authenticated using(exists(select 1 from public.chat_members m where m.chat_id=chats.id and m.user_id=auth.uid()));
-drop policy if exists "signed users create chats" on public.chats;
-create policy "signed users create chats" on public.chats for insert to authenticated with check(created_by=auth.uid());
-drop policy if exists "members read membership" on public.chat_members;
-create policy "members read membership" on public.chat_members for select to authenticated using(user_id=auth.uid());
-drop policy if exists "creator adds chat members" on public.chat_members;
-create policy "creator adds chat members" on public.chat_members for insert to authenticated with check(public.is_chat_creator(chat_members.chat_id));
-drop policy if exists "members read messages" on public.messages;
-create policy "members read messages" on public.messages for select to authenticated using(exists(select 1 from public.chat_members m where m.chat_id=messages.chat_id and m.user_id=auth.uid()));
-drop policy if exists "members send messages" on public.messages;
-create policy "members send messages" on public.messages for insert to authenticated with check(user_id=auth.uid() and exists(select 1 from public.chat_members m where m.chat_id=messages.chat_id and m.user_id=auth.uid()));
+
+drop policy if exists "members read conversations" on public.conversations;
+create policy "members read conversations" on public.conversations for select to authenticated using(public.is_conversation_member(id));
+drop policy if exists "signed users create conversations" on public.conversations;
+create policy "signed users create conversations" on public.conversations for insert to authenticated with check(created_by=auth.uid());
+
+drop policy if exists "users read own conversation memberships" on public.conversation_members;
+create policy "users read own conversation memberships" on public.conversation_members for select to authenticated using(user_id=auth.uid());
+drop policy if exists "conversation creator adds members" on public.conversation_members;
+create policy "conversation creator adds members" on public.conversation_members for insert to authenticated with check(public.is_conversation_creator(conversation_id));
+
+drop policy if exists "members read conversation messages" on public.messages;
+create policy "members read conversation messages" on public.messages for select to authenticated using(public.is_conversation_member(conversation_id));
+drop policy if exists "members send conversation messages" on public.messages;
+create policy "members send conversation messages" on public.messages for insert to authenticated with check(sender_id=auth.uid() and public.is_conversation_member(conversation_id));
+
 grant usage on schema public to authenticated;
 grant select,update on public.profiles to authenticated;
-grant select,insert on public.chats to authenticated;
-grant select,insert on public.chat_members to authenticated;
+grant select,insert on public.conversations to authenticated;
+grant select,insert on public.conversation_members to authenticated;
 grant select,insert on public.messages to authenticated;
