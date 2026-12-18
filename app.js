@@ -68,7 +68,7 @@
     $("add-member-form").classList.toggle("hidden",!owner);
     $("member-list").innerHTML='<p class="hint">読み込み中…</p>';
     $("member-dialog-message").textContent="";
-    $("member-dialog").showModal();
+    if(!$("member-dialog").open)$("member-dialog").showModal();
     const {data:rows,error}=await db.from("conversation_members").select("user_id,joined_at").eq("conversation_id",activeRoom.id).order("joined_at",{ascending:true});
     if(error){$("member-list").textContent="読み込み失敗: "+error.message;return;}
     const ids=(rows||[]).map(x=>x.user_id);
