@@ -62,7 +62,7 @@ drop policy if exists "signed users create chats" on public.chats;
 create policy "signed users create chats" on public.chats for insert to authenticated with check(created_by=auth.uid());
 create or replace function public.is_chat_creator(target_chat uuid)
 returns boolean language sql security definer set search_path=public
-as $ select exists(select 1 from public.chats c where c.id=target_chat and c.created_by=auth.uid()) $;
+as 'select exists(select 1 from public.chats c where c.id = target_chat and c.created_by = auth.uid())';
 drop policy if exists "members read membership" on public.chat_members;
 create policy "members read membership" on public.chat_members for select to authenticated using(user_id=auth.uid());
 drop policy if exists "creator adds chat members" on public.chat_members;
