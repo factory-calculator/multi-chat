@@ -8,14 +8,14 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
-  <script defer src="./app.js?v=20261218-loginfix2"></script>
+  <script defer src="./app.js?v=20261218-loginfix3"></script>
 </head>
 <body>
   <main class="shell">
     <section id="auth-view" class="auth-card">
       <div class="brand"><span class="brand-mark">M</span><div><h1>Multi Chat</h1><p>つながる、話せる。</p></div></div>
       <div class="tabs"><button id="login-tab" class="tab active">ログイン</button><button id="signup-tab" class="tab">新規登録</button></div>
-      <form id="auth-form">
+      <form id="auth-form" onsubmit="return false;">
         <label>メールアドレス<input id="email" type="email" autocomplete="email" required placeholder="name@example.com"></label>
         <label>パスワード<input id="password" type="password" autocomplete="current-password" minlength="6" required placeholder="6文字以上"></label>
         <label id="name-field" class="hidden">表示名<input id="display-name" type="text" maxlength="30" placeholder="チャットで使う名前"></label>
