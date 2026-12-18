@@ -15,7 +15,7 @@
     db.auth.onAuthStateChange((_event,session)=>{if(session&&!user)enter(session.user);else if(!session){user=null;activeRoom=null;if(poll)clearInterval(poll);$("chat-view").classList.add("hidden");$("auth-view").classList.remove("hidden");}});
   }
   async function enter(u){
-    user=u;const {data:p,error}=await db.from("profiles").select("*").eq("id",u.id).single();
+    user=u;setMsg("auth-message","認証確認: ログイン中 / user id: "+u.id);const {data:p,error}=await db.from("profiles").select("*").eq("id",u.id).single();
     if(error){setMsg("auth-message","プロフィールを読み込めません。Supabaseのプロフィール設定を確認してください。");console.error(error);return;}
     profile=p;$("auth-view").classList.add("hidden");$("chat-view").classList.remove("hidden");$("my-name").textContent=p.display_name||p.username;await loadRooms();
   }
