@@ -3,7 +3,8 @@
   const $=id=>document.getElementById(id);
   const clientReady=()=>cfg.SUPABASE_URL&&!cfg.SUPABASE_URL.includes("YOUR-PROJECT")&&cfg.SUPABASE_PUBLISHABLE_KEY&&!cfg.SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")&&window.supabase;
   let db=null,user=null,profile=null,mode="login",activeRoom=null,rooms=[],poll=null,presencePoll=null,notificationPoll=null,notificationCursor=null,toastTimer=null;
-  let notificationsEnabled=localStorage.getItem("multi-chat-notifications")==="on";
+  let notificationsEnabled=false;
+  try{notificationsEnabled=window.localStorage.getItem("multi-chat-notifications")==="on";}catch(e){console.warn("通知設定を読み込めません",e);}
   const SITE_URL="https://factory-calculator.github.io/multi-chat/";
   const setMsg=(id,msg)=>$(id).textContent=msg||"";
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -73,10 +74,10 @@
         try{await Notification.requestPermission();}catch(e){console.warn("通知許可を取得できません",e);}
       }
       notificationsEnabled=true;
-      localStorage.setItem("multi-chat-notifications","on");
+      try{window.localStorage.setItem("multi-chat-notifications","on");}catch(e){console.warn("通知設定を保存できません",e);}
     }else{
       notificationsEnabled=false;
-      localStorage.setItem("multi-chat-notifications","off");
+      try{window.localStorage.setItem("multi-chat-notifications","off");}catch(e){console.warn("通知設定を保存できません",e);}
     }
     updateNotificationButton();
     $("notification-help").textContent=("Notification" in window)
