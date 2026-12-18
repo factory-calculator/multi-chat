@@ -92,3 +92,23 @@ grant select,update on public.profiles to authenticated;
 grant select,insert on public.conversations to authenticated;
 grant select,insert on public.conversation_members to authenticated;
 grant select,insert on public.messages to authenticated;
+
+
+-- Per-user read position for each conversation.
+create table if not exists public.conversation_reads (
+ conversation_id uuid not null references public.conversations(id) on delete cascade,
+ user_id uuid not null references auth.users(id) on delete cascade,
+ last_read_at timestamptz not null default now(),
+ primary key (conversation_id,user_id)
+);
+alter table public.conversation_reads enable row level security;
+drop policy if exists "users read own conversation read positions" on public.conversation_reads;
+create policy "users read own conversation read positions"
+ on public.conversation_reads for select to authenticated using (user_id=auth.uid());
+drop policy if exists "users create own conversation read positions" on public.conversation_reads;
+create policy "users create own conversation read positions"
+ on public.conversation_reads for insert to authenticated with check (user_id=auth.uid() and public.is_conversation_member(conversation_id));
+drop policy if exists "users update own conversation read positions" on public.conversation_reads;
+create policy "users update own conversation read positions"
+ on public.conversation_reads for update to authenticated using (user_id=auth.uid()) with check (user_id=auth.uid() and public.is_conversation_member(conversation_id));
+grant select,insert,update on public.conversation_reads to authenticated;
