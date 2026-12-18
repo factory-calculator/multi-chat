@@ -157,3 +157,38 @@ create policy "authors delete own messages" on public.messages
  for delete to authenticated
  using (sender_id=auth.uid() and public.is_conversation_member(conversation_id));
 grant update,delete on public.messages to authenticated;
+
+
+-- Private image storage for chat attachments (maximum 5 MB).
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('chat-images','chat-images',false,5242880,array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict (id) do update set public=false,file_size_limit=5242880,allowed_mime_types=array['image/jpeg','image/png','image/webp','image/gif'];
+
+drop policy if exists "conversation members upload chat images" on storage.objects;
+create policy "conversation members upload chat images" on storage.objects
+for insert to authenticated
+with check (
+ bucket_id='chat-images'
+ and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+ and (storage.foldername(name))[2]=auth.uid()::text
+ and public.is_conversation_member(((storage.foldername(name))[1])::uuid)
+);
+
+drop policy if exists "conversation members read chat images" on storage.objects;
+create policy "conversation members read chat images" on storage.objects
+for select to authenticated
+using (
+ bucket_id='chat-images'
+ and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+ and public.is_conversation_member(((storage.foldername(name))[1])::uuid)
+);
+
+drop policy if exists "image owners delete own chat images" on storage.objects;
+create policy "image owners delete own chat images" on storage.objects
+for delete to authenticated
+using (
+ bucket_id='chat-images'
+ and (storage.foldername(name))[2]=auth.uid()::text
+ and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+ and public.is_conversation_member(((storage.foldername(name))[1])::uuid)
+);
