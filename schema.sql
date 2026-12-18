@@ -112,3 +112,34 @@ drop policy if exists "users update own conversation read positions" on public.c
 create policy "users update own conversation read positions"
  on public.conversation_reads for update to authenticated using (user_id=auth.uid()) with check (user_id=auth.uid() and public.is_conversation_member(conversation_id));
 grant select,insert,update on public.conversation_reads to authenticated;
+
+
+-- Online/offline presence. Only users who share a conversation can view each other's status.
+create table if not exists public.user_presence (
+ user_id uuid primary key references auth.users(id) on delete cascade,
+ is_online boolean not null default false,
+ last_seen_at timestamptz not null default now()
+);
+alter table public.user_presence enable row level security;
+create or replace function public.can_view_presence(target_user_id uuid)
+returns boolean language sql stable security definer set search_path=public
+as $$
+ select target_user_id=auth.uid() or exists(
+  select 1 from public.conversation_members mine
+  join public.conversation_members theirs on theirs.conversation_id=mine.conversation_id
+  where mine.user_id=auth.uid() and theirs.user_id=target_user_id
+ );
+$$;
+drop policy if exists "users read shared chat presence" on public.user_presence;
+create policy "users read shared chat presence" on public.user_presence
+ for select to authenticated using (public.can_view_presence(user_id));
+drop policy if exists "users manage own presence" on public.user_presence;
+create policy "users manage own presence" on public.user_presence
+ for all to authenticated using (user_id=auth.uid()) with check (user_id=auth.uid());
+grant select,insert,update on public.user_presence to authenticated;
+
+-- Members can see the member list of conversations they belong to.
+drop policy if exists "users read own conversation memberships" on public.conversation_members;
+drop policy if exists "members read shared conversation memberships" on public.conversation_members;
+create policy "members read shared conversation memberships" on public.conversation_members
+ for select to authenticated using (public.is_conversation_member(conversation_id));
