@@ -31,7 +31,11 @@
     const {data,error}=await db.from("conversation_members").select("conversation_id,conversations(id,kind,title,created_at,created_by)").eq("user_id",user.id);
     if(error){console.error(error);setMsg("auth-message",error.message);return;}
     rooms=(data||[]).map(x=>x.conversations).filter(Boolean);
-    $("chat-list").innerHTML=rooms.map(r=>'<button class="chat-item '+(activeRoom?.id===r.id?'active':'')+'" data-id="'+r.id+'"><strong>'+esc(r.title||(r.kind==="group"?"グループチャット":"1対1チャット"))+'</strong><span>'+(r.kind==="group"?"グループ":"1対1")+'</span></button>').join("");
+    const {data:readRows}=await db.from("conversation_reads").select("conversation_id,last_read_at").eq("user_id",user.id);
+    const readMap=Object.fromEntries((readRows||[]).map(x=>[x.conversation_id,x.last_read_at]));
+    const unreadCounts=await Promise.all(rooms.map(async r=>{let q=db.from("messages").select("id",{count:"exact",head:true}).eq("conversation_id",r.id).neq("sender_id",user.id);if(readMap[r.id])q=q.gt("created_at",readMap[r.id]);const result=await q;return [r.id,result.error?0:(result.count||0)];}));
+    const unreadMap=Object.fromEntries(unreadCounts);
+    $("chat-list").innerHTML=rooms.map(r=>'<button class="chat-item '+(activeRoom?.id===r.id?'active':'')+'" data-id="'+r.id+'"><strong>'+esc(r.title||(r.kind==="group"?"グループチャット":"1対1チャット"))+'</strong><span>'+(r.kind==="group"?"グループ":"1対1")+(unreadMap[r.id]?' · 未読 '+unreadMap[r.id]:'')+'</span></button>').join("");
     document.querySelectorAll(".chat-item").forEach(b=>b.onclick=()=>openRoom(b.dataset.id));
   }
   async function openRoom(id){
@@ -40,14 +44,21 @@
     $("room-subtitle").textContent=activeRoom.kind==="group"?"グループチャット":"1対1チャット";
     $("message-input").disabled=false;$("send-button").disabled=false;await loadMessages();if(poll)clearInterval(poll);poll=setInterval(loadMessages,4000);await loadRooms();
   }
+  async function markRoomRead(roomId){
+    if(!roomId||!user)return;
+    const {error}=await db.from("conversation_reads").upsert({conversation_id:roomId,user_id:user.id,last_read_at:new Date().toISOString()},{onConflict:"conversation_id,user_id"});
+    if(error)console.error("既読更新エラー",error);
+  }
   async function loadMessages(){
     if(!activeRoom)return;
-    const {data,error}=await db.from("messages").select("id,body,created_at,sender_id").eq("conversation_id",activeRoom.id).order("created_at",{ascending:true}).limit(150);
+    const roomId=activeRoom.id;
+    const {data,error}=await db.from("messages").select("id,body,created_at,sender_id").eq("conversation_id",roomId).order("created_at",{ascending:true}).limit(150);
     if(error){console.error(error);return;}
     const senderIds=[...new Set((data||[]).map(m=>m.sender_id))];
     const {data:senders}=senderIds.length?await db.from("profiles").select("id,display_name,username").in("id",senderIds):{data:[]};
     const byId=Object.fromEntries((senders||[]).map(p=>[p.id,p]));
     const box=$("messages");box.innerHTML=(data||[]).map(m=>{const p=byId[m.sender_id]||{};return '<div class="message-row '+(m.sender_id===user.id?"mine":"")+'"><div class="message-meta">'+esc(p.display_name||p.username||"ユーザー")+' · '+new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+'</div><div class="bubble">'+esc(m.body)+'</div></div>';}).join("")||'<div class="empty-state">最初のメッセージを送ってみましょう。</div>';box.scrollTop=box.scrollHeight;
+    await markRoomRead(roomId);await loadRooms();
   }
   $("message-form").onsubmit=async e=>{e.preventDefault();const body=$("message-input").value.trim();if(!body||!activeRoom)return;const {error}=await db.from("messages").insert({conversation_id:activeRoom.id,sender_id:user.id,body});if(error){alert(error.message);return;}$("message-input").value="";await loadMessages();};
   let createGroup=false;
