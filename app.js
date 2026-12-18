@@ -2,7 +2,7 @@
   const cfg=window.MULTI_CHAT_CONFIG||{};
   const $=id=>document.getElementById(id);
   const clientReady=()=>cfg.SUPABASE_URL&&!cfg.SUPABASE_URL.includes("YOUR-PROJECT")&&cfg.SUPABASE_PUBLISHABLE_KEY&&!cfg.SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")&&window.supabase;
-  let db=null,user=null,profile=null,mode="login",activeRoom=null,rooms=[],poll=null;
+  let db=null,user=null,profile=null,mode="login",activeRoom=null,rooms=[],poll=null,presencePoll=null;
   const SITE_URL="https://factory-calculator.github.io/multi-chat/";
   const setMsg=(id,msg)=>$(id).textContent=msg||"";
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -12,12 +12,12 @@
     db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
     const {data:{session}}=await db.auth.getSession();
     if(session) await enter(session.user);
-    db.auth.onAuthStateChange((_event,session)=>{if(session&&!user)enter(session.user);else if(!session){user=null;activeRoom=null;if(poll)clearInterval(poll);$("chat-view").classList.add("hidden");$("auth-view").classList.remove("hidden");}});
+    db.auth.onAuthStateChange((_event,session)=>{if(session&&!user)enter(session.user);else if(!session){user=null;activeRoom=null;if(poll)clearInterval(poll);if(presencePoll)clearInterval(presencePoll);$("chat-view").classList.add("hidden");$("auth-view").classList.remove("hidden");}});
   }
   async function enter(u){
     user=u;const diag=document.getElementById("auth-diagnostic");if(diag)diag.textContent="認証状態: ログイン中 / User ID: "+u.id;const {data:p,error}=await db.from("profiles").select("*").eq("id",u.id).single();
     if(error){setMsg("auth-message","プロフィールを読み込めません。Supabaseのプロフィール設定を確認してください。");console.error(error);return;}
-    profile=p;$("auth-view").classList.add("hidden");$("chat-view").classList.remove("hidden");$("my-name").textContent=p.display_name||p.username;await loadRooms();
+    profile=p;$("auth-view").classList.add("hidden");$("chat-view").classList.remove("hidden");$("my-name").textContent=p.display_name||p.username;await setMyPresence(true);await loadRooms();await refreshRoomPresence();if(presencePoll)clearInterval(presencePoll);presencePoll=setInterval(async()=>{await setMyPresence(true);await refreshRoomPresence();},25000);
   }
   $("login-tab").onclick=()=>authMode("login");$("signup-tab").onclick=()=>authMode("signup");
   $("auth-form").onsubmit=async e=>{e.preventDefault();if(!db){setMsg("auth-message","SupabaseのURL設定が必要です。");return;}setMsg("auth-message","処理中…");const email=$("email").value.trim(),password=$("password").value;
@@ -25,7 +25,23 @@
     else{const displayName=$("display-name").value.trim();if(!displayName){setMsg("auth-message","表示名を入力してください。");return;}const {data,error}=await db.auth.signUp({email,password,options:{data:{display_name:displayName},emailRedirectTo:SITE_URL}});setMsg("auth-message",error?error.message:(data.session?"登録しました。":"確認メールを送信しました。メール内のリンクを開いてください。"));}
   };
   $("forgot-password").onclick=async()=>{if(!db)return;const email=$("email").value.trim();if(!email){setMsg("auth-message","先にメールアドレスを入力してください。");return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:SITE_URL});setMsg("auth-message",error?error.message:"再設定メールを送信しました。");};
-  $("logout").onclick=()=>db.auth.signOut();
+  $("logout").onclick=async()=>{await setMyPresence(false);await db.auth.signOut();};
+  async function setMyPresence(online){if(!db||!user)return;const {error}=await db.from("user_presence").upsert({user_id:user.id,is_online:online,last_seen_at:new Date().toISOString()},{onConflict:"user_id"});if(error)console.error("プレゼンス更新エラー",error);}
+  async function refreshRoomPresence(){
+    if(!activeRoom||!user)return;
+    const {data:members,error}=await db.from("conversation_members").select("user_id").eq("conversation_id",activeRoom.id);
+    if(error){console.error(error);return;}
+    const ids=(members||[]).map(x=>x.user_id).filter(id=>id!==user.id);
+    if(!ids.length){$("room-presence").textContent="参加者なし";return;}
+    const [{data:people},{data:states}]=await Promise.all([db.from("profiles").select("id,display_name,username").in("id",ids),db.from("user_presence").select("user_id,is_online,last_seen_at").in("user_id",ids)]);
+    const map=Object.fromEntries((states||[]).map(x=>[x.user_id,x]));
+    const now=Date.now();
+    const labels=(people||[]).map(p=>{const x=map[p.id];const online=!!x?.is_online&&now-new Date(x.last_seen_at).getTime()<65000;return (p.display_name||p.username)+"："+(online?"オンライン":"オフライン");});
+    const onlineCount=labels.filter(x=>x.endsWith("オンライン")).length;
+    $("room-presence").textContent=activeRoom.kind==="group"?`オンライン ${onlineCount}人 / 参加者 ${ids.length}人`:labels[0];
+  }
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)setMyPresence(true);});
+  window.addEventListener("pagehide",()=>{if(db&&user){db.from("user_presence").upsert({user_id:user.id,is_online:false,last_seen_at:new Date().toISOString()},{onConflict:"user_id"});}});
   $("edit-name").onclick=async()=>{const name=prompt("新しい表示名",profile.display_name||"");if(!name?.trim())return;const {data,error}=await db.from("profiles").update({display_name:name.trim()}).eq("id",user.id).select().single();if(error)alert(error.message);else{profile=data;$("my-name").textContent=data.display_name;}};
   async function loadRooms(){
     const {data,error}=await db.from("conversation_members").select("conversation_id,conversations(id,kind,title,created_at,created_by)").eq("user_id",user.id);
@@ -41,7 +57,7 @@
   async function openRoom(id){
     activeRoom=rooms.find(r=>r.id===id);if(!activeRoom)return;
     $("room-title").textContent=activeRoom.title||(activeRoom.kind==="group"?"グループチャット":"1対1チャット");
-    $("room-subtitle").textContent=activeRoom.kind==="group"?"グループチャット":"1対1チャット";
+    $("room-subtitle").textContent=activeRoom.kind==="group"?"グループチャット":"1対1チャット";$("room-presence").textContent="状態を確認中…";await refreshRoomPresence();
     $("message-input").disabled=false;$("send-button").disabled=false;await loadMessages();if(poll)clearInterval(poll);poll=setInterval(loadMessages,4000);await loadRooms();
   }
   async function markRoomRead(roomId){
