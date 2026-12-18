@@ -143,3 +143,17 @@ drop policy if exists "users read own conversation memberships" on public.conver
 drop policy if exists "members read shared conversation memberships" on public.conversation_members;
 create policy "members read shared conversation memberships" on public.conversation_members
  for select to authenticated using (public.is_conversation_member(conversation_id));
+
+
+-- Allow authors to edit and delete only their own messages.
+alter table public.messages add column if not exists updated_at timestamptz;
+drop policy if exists "authors update own messages" on public.messages;
+create policy "authors update own messages" on public.messages
+ for update to authenticated
+ using (sender_id=auth.uid() and public.is_conversation_member(conversation_id))
+ with check (sender_id=auth.uid() and public.is_conversation_member(conversation_id));
+drop policy if exists "authors delete own messages" on public.messages;
+create policy "authors delete own messages" on public.messages
+ for delete to authenticated
+ using (sender_id=auth.uid() and public.is_conversation_member(conversation_id));
+grant update,delete on public.messages to authenticated;
