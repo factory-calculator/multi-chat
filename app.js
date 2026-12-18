@@ -59,8 +59,17 @@
     if(findErr||!person){setMsg("dialog-message","そのユーザー名は見つかりませんでした。");return;}
     if(person.id===user.id){setMsg("dialog-message","自分自身は追加できません。");return;}
     const title=createGroup?$("room-name").value.trim():null;if(createGroup&&!title){setMsg("dialog-message","グループ名を入力してください。");return;}
+    const {data:sessionData,error:sessionErr}=await db.auth.getSession();
+    const {data:verifiedData,error:verifiedErr}=await db.auth.getUser();
+    const sessionUserId=sessionData?.session?.user?.id||"なし";
+    const verifiedUserId=verifiedData?.user?.id||"なし";
+    const tokenPresent=!!sessionData?.session?.access_token;
     const {data:room,error}=await db.from("conversations").insert({kind:createGroup?"group":"direct",title,created_by:user.id}).select().single();
-    if(error){setMsg("dialog-message",error.message);return;}
+    if(error){
+      console.error("Conversation insert diagnostic",{appUserId:user?.id,sessionUserId,verifiedUserId,tokenPresent,sessionError:sessionErr?.message,verifiedError:verifiedErr?.message,error});
+      setMsg("dialog-message","作成失敗: "+error.message+" / code: "+(error.code||"なし")+" / app user: "+user?.id+" / session user: "+sessionUserId+" / verified user: "+verifiedUserId+" / token: "+(tokenPresent?"あり":"なし")+(error.details?" / details: "+error.details:"")+(error.hint?" / hint: "+error.hint:""));
+      return;
+    }
     const members=[{conversation_id:room.id,user_id:user.id,role:"owner"},{conversation_id:room.id,user_id:person.id,role:"member"}];
     const {error:memberErr}=await db.from("conversation_members").insert(members);
     if(memberErr){setMsg("dialog-message",memberErr.message);return;}
