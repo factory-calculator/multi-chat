@@ -57,6 +57,7 @@
   async function openRoom(id){
     activeRoom=rooms.find(r=>r.id===id);if(!activeRoom)return;
     $("room-title").textContent=activeRoom.title||(activeRoom.kind==="group"?"グループチャット":"1対1チャット");
+    $("manage-members").classList.toggle("hidden",activeRoom.kind!=="group");
     $("room-subtitle").textContent=activeRoom.kind==="group"?"グループチャット":"1対1チャット";$("room-presence").textContent="状態を確認中…";await refreshRoomPresence();
     $("message-input").disabled=false;$("send-button").disabled=false;$("attach-image").disabled=false;await loadMessages();if(poll)clearInterval(poll);poll=setInterval(loadMessages,4000);await loadRooms();
   }
