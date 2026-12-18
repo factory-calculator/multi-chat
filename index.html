@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
-  <script defer src="./app.js?v=20261218-image1"></script>
+  <script defer src="./app.js?v=20261218-group-members1"></script>
 </head>
 <body>
   <main class="shell">
@@ -34,7 +34,7 @@
         <h2>チャット</h2><div id="chat-list" class="chat-list"></div>
       </aside>
       <section class="conversation">
-        <header class="conversation-header"><div><h2 id="room-title">チャットを選択</h2><p id="room-subtitle">左側から会話を選んでください</p><p id="room-presence" class="presence-status"></p></div></header>
+        <header class="conversation-header"><div><h2 id="room-title">チャットを選択</h2><p id="room-subtitle">左側から会話を選んでください</p><p id="room-presence" class="presence-status"></p></div><button id="manage-members" class="secondary hidden" type="button">メンバー管理</button></header>
         <div id="messages" class="messages"><div class="empty-state">チャットを選択すると、ここにメッセージが表示されます。</div></div>
         <form id="message-form" class="composer"><button type="button" class="secondary attach-button" id="attach-image" disabled>画像</button><input id="image-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden><input id="message-input" maxlength="4000" placeholder="メッセージを入力..." autocomplete="off" disabled><button class="primary" type="submit" disabled id="send-button">送信</button></form>
       </section>
@@ -51,5 +51,6 @@
       <p id="dialog-message" class="message"></p>
     </form>
   </dialog>
+  <dialog id="member-dialog"><div class="member-dialog-content"><h2 id="member-dialog-title">グループメンバー</h2><div id="member-list" class="member-list"></div><form id="add-member-form" class="add-member-form"><label>追加するユーザー名<input id="add-member-username" maxlength="30" placeholder="ユーザー名"></label><button id="add-member-submit" class="primary" type="submit">追加</button></form><p id="member-dialog-message" class="message" role="status"></p><div class="dialog-actions"><button id="close-member-dialog" class="secondary" type="button">閉じる</button></div></div></dialog>
 </body>
 </html>
