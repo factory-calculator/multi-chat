@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2563eb">
+  <title>Multi Chat</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <section id="auth-view" class="auth-card">
+      <div class="brand"><span class="brand-mark">M</span><div><h1>Multi Chat</h1><p>つながる、話せる。</p></div></div>
+      <div class="tabs"><button id="login-tab" class="tab active">ログイン</button><button id="signup-tab" class="tab">新規登録</button></div>
+      <form id="auth-form">
+        <label>メールアドレス<input id="email" type="email" autocomplete="email" required placeholder="name@example.com"></label>
+        <label>パスワード<input id="password" type="password" autocomplete="current-password" minlength="6" required placeholder="6文字以上"></label>
+        <label id="name-field" class="hidden">表示名<input id="display-name" type="text" maxlength="30" placeholder="チャットで使う名前"></label>
+        <button class="primary wide" type="submit" id="auth-submit">ログイン</button>
+      </form>
+      <button id="forgot-password" class="text-button">パスワードを忘れた場合</button>
+      <p id="auth-message" class="message" role="status"></p>
+    </section>
+
+    <section id="chat-view" class="chat-layout hidden">
+      <aside class="sidebar">
+        <header class="side-header"><div class="brand small"><span class="brand-mark">M</span><h1>Multi Chat</h1></div><button id="logout" class="icon-button" title="ログアウト">↪</button></header>
+        <div class="profile-line"><span id="my-name"></span><button id="edit-name" class="text-button">編集</button></div>
+        <div class="side-actions"><button id="new-direct" class="secondary">＋ 1対1チャット</button><button id="new-group" class="secondary">＋ グループ</button></div>
+        <h2>チャット</h2><div id="chat-list" class="chat-list"></div>
+      </aside>
+      <section class="conversation">
+        <header class="conversation-header"><div><h2 id="room-title">チャットを選択</h2><p id="room-subtitle">左側から会話を選んでください</p></div></header>
+        <div id="messages" class="messages"><div class="empty-state">チャットを選択すると、ここにメッセージが表示されます。</div></div>
+        <form id="message-form" class="composer"><input id="message-input" maxlength="4000" placeholder="メッセージを入力..." autocomplete="off" disabled><button class="primary" type="submit" disabled id="send-button">送信</button></form>
+      </section>
+    </section>
+  </main>
+  <dialog id="create-dialog">
+    <form id="create-form" method="dialog">
+      <h2 id="dialog-title">新しいチャット</h2>
+      <p id="dialog-help">相手のユーザー名を入力してください。</p>
+      <label id="room-name-label" class="hidden">グループ名<input id="room-name" maxlength="60" placeholder="例：ゲーム仲間"></label>
+      <label>相手のユーザー名<input id="member-name" maxlength="30" placeholder="ユーザー名"></label>
+      <p class="hint">相手もこのサイトで登録済みである必要があります。</p>
+      <div class="dialog-actions"><button type="button" class="secondary" id="cancel-dialog">キャンセル</button><button class="primary" id="create-submit" type="submit">作成</button></div>
+      <p id="dialog-message" class="message"></p>
+    </form>
+  </dialog>
+</body>
+</html>
