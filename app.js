@@ -3,6 +3,7 @@
   const $=id=>document.getElementById(id);
   const clientReady=()=>cfg.SUPABASE_URL&&!cfg.SUPABASE_URL.includes("YOUR-PROJECT")&&cfg.SUPABASE_PUBLISHABLE_KEY&&!cfg.SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")&&window.supabase;
   let db=null,user=null,profile=null,mode="login",activeRoom=null,rooms=[],poll=null;
+  const SITE_URL="https://factory-calculator.github.io/multi-chat/";
   const setMsg=(id,msg)=>$(id).textContent=msg||"";
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   function authMode(next){mode=next;$("login-tab").classList.toggle("active",mode==="login");$("signup-tab").classList.toggle("active",mode==="signup");$("name-field").classList.toggle("hidden",mode!=="signup");$("auth-submit").textContent=mode==="login"?"ログイン":"アカウントを作成";$("forgot-password").classList.toggle("hidden",mode!=="login");setMsg("auth-message","");}
@@ -21,9 +22,9 @@
   $("login-tab").onclick=()=>authMode("login");$("signup-tab").onclick=()=>authMode("signup");
   $("auth-form").onsubmit=async e=>{e.preventDefault();if(!db){setMsg("auth-message","SupabaseのURL設定が必要です。");return;}setMsg("auth-message","処理中…");const email=$("email").value.trim(),password=$("password").value;
     if(mode==="login"){const {error}=await db.auth.signInWithPassword({email,password});setMsg("auth-message",error?error.message:"ログインしました。");}
-    else{const displayName=$("display-name").value.trim();if(!displayName){setMsg("auth-message","表示名を入力してください。");return;}const {data,error}=await db.auth.signUp({email,password,options:{data:{display_name:displayName}}});setMsg("auth-message",error?error.message:(data.session?"登録しました。":"確認メールを送信しました。メール内のリンクを開いてください。"));}
+    else{const displayName=$("display-name").value.trim();if(!displayName){setMsg("auth-message","表示名を入力してください。");return;}const {data,error}=await db.auth.signUp({email,password,options:{data:{display_name:displayName},emailRedirectTo:SITE_URL}});setMsg("auth-message",error?error.message:(data.session?"登録しました。":"確認メールを送信しました。メール内のリンクを開いてください。"));}
   };
-  $("forgot-password").onclick=async()=>{if(!db)return;const email=$("email").value.trim();if(!email){setMsg("auth-message","先にメールアドレスを入力してください。");return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.href});setMsg("auth-message",error?error.message:"再設定メールを送信しました。");};
+  $("forgot-password").onclick=async()=>{if(!db)return;const email=$("email").value.trim();if(!email){setMsg("auth-message","先にメールアドレスを入力してください。");return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:SITE_URL});setMsg("auth-message",error?error.message:"再設定メールを送信しました。");};
   $("logout").onclick=()=>db.auth.signOut();
   $("edit-name").onclick=async()=>{const name=prompt("新しい表示名",profile.display_name||"");if(!name?.trim())return;const {data,error}=await db.from("profiles").update({display_name:name.trim()}).eq("id",user.id).select().single();if(error)alert(error.message);else{profile=data;$("my-name").textContent=data.display_name;}};
   async function loadRooms(){
