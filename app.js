@@ -2,7 +2,8 @@
   const cfg=window.MULTI_CHAT_CONFIG||{};
   const $=id=>document.getElementById(id);
   const clientReady=()=>cfg.SUPABASE_URL&&!cfg.SUPABASE_URL.includes("YOUR-PROJECT")&&cfg.SUPABASE_PUBLISHABLE_KEY&&!cfg.SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")&&window.supabase;
-  let db=null,user=null,profile=null,mode="login",activeRoom=null,rooms=[],poll=null,presencePoll=null,notificationPoll=null,notificationCursor=null,toastTimer=null;\n  let notificationsEnabled=localStorage.getItem("multi-chat-notifications")==="on";
+  let db=null,user=null,profile=null,mode="login",activeRoom=null,rooms=[],poll=null,presencePoll=null,notificationPoll=null,notificationCursor=null,toastTimer=null;
+  let notificationsEnabled=localStorage.getItem("multi-chat-notifications")==="on";
   const SITE_URL="https://factory-calculator.github.io/multi-chat/";
   const setMsg=(id,msg)=>$(id).textContent=msg||"";
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
