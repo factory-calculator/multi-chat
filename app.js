@@ -41,9 +41,12 @@
   }
   async function loadMessages(){
     if(!activeRoom)return;
-    const {data,error}=await db.from("messages").select("id,body,created_at,sender_id,profiles:sender_id(display_name,username)").eq("conversation_id",activeRoom.id).order("created_at",{ascending:true}).limit(150);
+    const {data,error}=await db.from("messages").select("id,body,created_at,sender_id").eq("conversation_id",activeRoom.id).order("created_at",{ascending:true}).limit(150);
     if(error){console.error(error);return;}
-    const box=$("messages");box.innerHTML=(data||[]).map(m=>'<div class="message-row '+(m.sender_id===user.id?"mine":"")+'"><div class="message-meta">'+esc(m.profiles?.display_name||m.profiles?.username||"ユーザー")+' · '+new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+'</div><div class="bubble">'+esc(m.body)+'</div></div>').join("")||'<div class="empty-state">最初のメッセージを送ってみましょう。</div>';box.scrollTop=box.scrollHeight;
+    const senderIds=[...new Set((data||[]).map(m=>m.sender_id))];
+    const {data:senders}=senderIds.length?await db.from("profiles").select("id,display_name,username").in("id",senderIds):{data:[]};
+    const byId=Object.fromEntries((senders||[]).map(p=>[p.id,p]));
+    const box=$("messages");box.innerHTML=(data||[]).map(m=>{const p=byId[m.sender_id]||{};return '<div class="message-row '+(m.sender_id===user.id?"mine":"")+'"><div class="message-meta">'+esc(p.display_name||p.username||"ユーザー")+' · '+new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+'</div><div class="bubble">'+esc(m.body)+'</div></div>';}).join("")||'<div class="empty-state">最初のメッセージを送ってみましょう。</div>';box.scrollTop=box.scrollHeight;
   }
   $("message-form").onsubmit=async e=>{e.preventDefault();const body=$("message-input").value.trim();if(!body||!activeRoom)return;const {error}=await db.from("messages").insert({conversation_id:activeRoom.id,sender_id:user.id,body});if(error){alert(error.message);return;}$("message-input").value="";await loadMessages();};
   let createGroup=false;
