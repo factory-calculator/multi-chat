@@ -60,10 +60,13 @@ drop policy if exists "members read chats" on public.chats;
 create policy "members read chats" on public.chats for select to authenticated using(exists(select 1 from public.chat_members m where m.chat_id=id and m.user_id=auth.uid()));
 drop policy if exists "signed users create chats" on public.chats;
 create policy "signed users create chats" on public.chats for insert to authenticated with check(created_by=auth.uid());
+create or replace function public.is_chat_creator(target_chat uuid)
+returns boolean language sql security definer set search_path=public
+as $ select exists(select 1 from public.chats c where c.id=target_chat and c.created_by=auth.uid()) $;
 drop policy if exists "members read membership" on public.chat_members;
-create policy "members read membership" on public.chat_members for select to authenticated using(exists(select 1 from public.chat_members m where m.chat_id=chat_id and m.user_id=auth.uid()));
+create policy "members read membership" on public.chat_members for select to authenticated using(user_id=auth.uid());
 drop policy if exists "creator adds chat members" on public.chat_members;
-create policy "creator adds chat members" on public.chat_members for insert to authenticated with check(exists(select 1 from public.chats c where c.id=chat_id and c.created_by=auth.uid()));
+create policy "creator adds chat members" on public.chat_members for insert to authenticated with check(public.is_chat_creator(chat_id));
 drop policy if exists "members read messages" on public.messages;
 create policy "members read messages" on public.messages for select to authenticated using(exists(select 1 from public.chat_members m where m.chat_id=chat_id and m.user_id=auth.uid()));
 drop policy if exists "members send messages" on public.messages;
