@@ -60,6 +60,44 @@
     $("room-subtitle").textContent=activeRoom.kind==="group"?"グループチャット":"1対1チャット";$("room-presence").textContent="状態を確認中…";await refreshRoomPresence();
     $("message-input").disabled=false;$("send-button").disabled=false;$("attach-image").disabled=false;await loadMessages();if(poll)clearInterval(poll);poll=setInterval(loadMessages,4000);await loadRooms();
   }
+  async function openMembers(){
+    if(!activeRoom||activeRoom.kind!=="group")return;
+    const owner=activeRoom.created_by===user.id;
+    $("member-dialog-title").textContent=(activeRoom.title||"グループ")+" のメンバー";
+    $("add-member-form").classList.toggle("hidden",!owner);
+    $("member-list").innerHTML='<p class="hint">読み込み中…</p>';
+    $("member-dialog-message").textContent="";
+    $("member-dialog").showModal();
+    const {data:rows,error}=await db.from("conversation_members").select("user_id,joined_at").eq("conversation_id",activeRoom.id).order("joined_at",{ascending:true});
+    if(error){$("member-list").textContent="読み込み失敗: "+error.message;return;}
+    const ids=(rows||[]).map(x=>x.user_id);
+    const {data:people}=await db.from("profiles").select("id,username,display_name").in("id",ids);
+    const byId=Object.fromEntries((people||[]).map(p=>[p.id,p]));
+    $("member-list").innerHTML=(rows||[]).map(m=>{const p=byId[m.user_id]||{};const ownerMember=m.user_id===activeRoom.created_by;return '<div class="member-row"><div><strong>'+esc(p.display_name||p.username||"ユーザー")+'</strong><span>@'+esc(p.username||"")+(ownerMember?' · 管理者':"")+(m.user_id===user.id?' · あなた':"")+'</span></div>'+(owner&&!ownerMember?'<button type="button" class="member-remove" data-remove-member="'+m.user_id+'">削除</button>':"")+'</div>';}).join("");
+    $("member-list").querySelectorAll("[data-remove-member]").forEach(b=>b.onclick=()=>removeGroupMember(b.dataset.removeMember));
+  }
+  async function removeGroupMember(memberId){
+    if(!activeRoom||activeRoom.created_by!==user.id||memberId===activeRoom.created_by)return;
+    if(!confirm("このメンバーをグループから削除しますか？"))return;
+    const {error}=await db.from("conversation_members").delete().eq("conversation_id",activeRoom.id).eq("user_id",memberId);
+    if(error){$("member-dialog-message").textContent=error.message;return;}
+    await openMembers();await refreshRoomPresence();
+  }
+  $("manage-members").onclick=openMembers;
+  $("close-member-dialog").onclick=()=>$("member-dialog").close();
+  $("add-member-form").onsubmit=async e=>{
+    e.preventDefault();if(!activeRoom||activeRoom.created_by!==user.id)return;
+    const username=$("add-member-username").value.trim().replace(/^@/,"");if(!username)return;
+    $("add-member-submit").disabled=true;
+    const {data:person}=await db.from("profiles").select("id").eq("username",username).maybeSingle();
+    if(!person){$("member-dialog-message").textContent="ユーザーが見つかりません。";$("add-member-submit").disabled=false;return;}
+    const {data:existing}=await db.from("conversation_members").select("user_id").eq("conversation_id",activeRoom.id).eq("user_id",person.id).maybeSingle();
+    if(existing){$("member-dialog-message").textContent="すでに参加しています。";$("add-member-submit").disabled=false;return;}
+    const {error}=await db.from("conversation_members").insert({conversation_id:activeRoom.id,user_id:person.id,role:"member"});
+    $("add-member-submit").disabled=false;
+    if(error){$("member-dialog-message").textContent=error.message;return;}
+    $("add-member-username").value="";$("member-dialog-message").textContent="追加しました。";await openMembers();await refreshRoomPresence();
+  };
   async function markRoomRead(roomId){
     if(!roomId||!user)return;
     const {error}=await db.from("conversation_reads").upsert({conversation_id:roomId,user_id:user.id,last_read_at:new Date().toISOString()},{onConflict:"conversation_id,user_id"});
