@@ -2,7 +2,7 @@
   const cfg=window.MULTI_CHAT_CONFIG||{};
   const $=id=>document.getElementById(id);
   const clientReady=()=>cfg.SUPABASE_URL&&!cfg.SUPABASE_URL.includes("YOUR-PROJECT")&&cfg.SUPABASE_PUBLISHABLE_KEY&&!cfg.SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")&&window.supabase;
-  let db=null,user=null,profile=null,mode="login",activeRoom=null,rooms=[],poll=null,presencePoll=null;
+  let db=null,user=null,profile=null,mode="login",activeRoom=null,rooms=[],poll=null,presencePoll=null,notificationPoll=null,notificationCursor=null,toastTimer=null;\n  let notificationsEnabled=localStorage.getItem("multi-chat-notifications")==="on";
   const SITE_URL="https://factory-calculator.github.io/multi-chat/";
   const setMsg=(id,msg)=>$(id).textContent=msg||"";
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -12,12 +12,12 @@
     db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
     const {data:{session}}=await db.auth.getSession();
     if(session) await enter(session.user);
-    db.auth.onAuthStateChange((_event,session)=>{if(session&&!user)enter(session.user);else if(!session){user=null;activeRoom=null;if(poll)clearInterval(poll);if(presencePoll)clearInterval(presencePoll);$("chat-view").classList.add("hidden");$("auth-view").classList.remove("hidden");}});
+    db.auth.onAuthStateChange((_event,session)=>{if(session&&!user)enter(session.user);else if(!session){user=null;activeRoom=null;if(poll)clearInterval(poll);if(presencePoll)clearInterval(presencePoll);if(notificationPoll)clearInterval(notificationPoll);$("chat-view").classList.add("hidden");$("auth-view").classList.remove("hidden");}});
   }
   async function enter(u){
     user=u;const diag=document.getElementById("auth-diagnostic");if(diag)diag.textContent="認証状態: ログイン中 / User ID: "+u.id;const {data:p,error}=await db.from("profiles").select("*").eq("id",u.id).single();
     if(error){setMsg("auth-message","プロフィールを読み込めません。Supabaseのプロフィール設定を確認してください。");console.error(error);return;}
-    profile=p;$("auth-view").classList.add("hidden");$("chat-view").classList.remove("hidden");$("my-name").textContent=p.display_name||p.username;await setMyPresence(true);await loadRooms();await refreshRoomPresence();if(presencePoll)clearInterval(presencePoll);presencePoll=setInterval(async()=>{await setMyPresence(true);await refreshRoomPresence();},25000);
+    profile=p;$("auth-view").classList.add("hidden");$("chat-view").classList.remove("hidden");$("my-name").textContent=p.display_name||p.username;await setMyPresence(true);await loadRooms();await refreshRoomPresence();notificationCursor=new Date().toISOString();updateNotificationButton();if(notificationPoll)clearInterval(notificationPoll);notificationPoll=setInterval(checkNewMessages,5000);if(presencePoll)clearInterval(presencePoll);presencePoll=setInterval(async()=>{await setMyPresence(true);await refreshRoomPresence();},25000);
   }
   $("login-tab").onclick=()=>authMode("login");$("signup-tab").onclick=()=>authMode("signup");
   $("auth-form").onsubmit=async e=>{e.preventDefault();if(!db){setMsg("auth-message","SupabaseのURL設定が必要です。");return;}setMsg("auth-message","処理中…");const email=$("email").value.trim(),password=$("password").value;
@@ -60,6 +60,59 @@
     $("manage-members").classList.toggle("hidden",activeRoom.kind!=="group");
     $("room-subtitle").textContent=activeRoom.kind==="group"?"グループチャット":"1対1チャット";$("room-presence").textContent="状態を確認中…";await refreshRoomPresence();
     $("message-input").disabled=false;$("send-button").disabled=false;$("attach-image").disabled=false;await loadMessages();if(poll)clearInterval(poll);poll=setInterval(loadMessages,4000);await loadRooms();
+  }
+  function updateNotificationButton(){
+    const button=$("notification-setting");if(!button)return;
+    button.textContent=notificationsEnabled?"通知：オン":"通知：オフ";
+    button.setAttribute("aria-pressed",String(notificationsEnabled));
+  }
+  $("notification-setting").onclick=async()=>{
+    if(!notificationsEnabled){
+      if("Notification" in window && Notification.permission==="default"){
+        try{await Notification.requestPermission();}catch(e){console.warn("通知許可を取得できません",e);}
+      }
+      notificationsEnabled=true;
+      localStorage.setItem("multi-chat-notifications","on");
+    }else{
+      notificationsEnabled=false;
+      localStorage.setItem("multi-chat-notifications","off");
+    }
+    updateNotificationButton();
+    $("notification-help").textContent=("Notification" in window)
+      ?(Notification.permission==="denied"?"ブラウザーの設定で通知がブロックされています。アプリ内通知は利用できます。":"新着メッセージを確認します。")
+      :"このブラウザーではシステム通知に未対応です。アプリを開いている間は画面内でお知らせします。";
+  };
+  function showMessageToast(message,room,sender){
+    if(!notificationsEnabled)return;
+    const toast=$("message-toast");if(!toast)return;
+    toast.textContent=(sender||"新しいメッセージ")+"："+(message.startsWith("__IMAGE__:")?"画像":message);
+    toast.classList.add("visible");
+    toast.onclick=()=>{toast.classList.remove("visible");if(room&&rooms.some(r=>r.id===room.id))openRoom(room.id);};
+    if(toastTimer)clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>toast.classList.remove("visible"),6000);
+  }
+  async function checkNewMessages(){
+    if(!db||!user||!notificationCursor||!rooms.length)return;
+    const ids=rooms.map(r=>r.id);
+    const {data,error}=await db.from("messages").select("id,conversation_id,sender_id,body,created_at").in("conversation_id",ids).neq("sender_id",user.id).gt("created_at",notificationCursor).order("created_at",{ascending:true}).limit(30);
+    if(error){console.warn("通知確認エラー",error);return;}
+    if(!data?.length)return;
+    notificationCursor=data[data.length-1].created_at;
+    const senderIds=[...new Set(data.map(m=>m.sender_id))];
+    const {data:people}=await db.from("profiles").select("id,display_name,username").in("id",senderIds);
+    const peopleMap=Object.fromEntries((people||[]).map(p=>[p.id,p]));
+    for(const message of data){
+      const room=rooms.find(r=>r.id===message.conversation_id);if(!room)continue;
+      const sender=peopleMap[message.sender_id];const senderName=sender?.display_name||sender?.username||"新しいメッセージ";
+      const roomName=room.title||(room.kind==="group"?"グループチャット":"1対1チャット");
+      if(notificationsEnabled){
+        showMessageToast(message.body,room,senderName);
+        if("Notification" in window && Notification.permission==="granted" && (document.hidden||activeRoom?.id!==room.id)){
+          const notice=new Notification(roomName,{body:senderName+"："+(message.body.startsWith("__IMAGE__:")?"画像が届きました":message.body.slice(0,100)),tag:"multi-chat-"+room.id});
+          notice.onclick=()=>{window.focus();openRoom(room.id);notice.close();};
+        }
+      }
+    }
   }
   async function openMembers(){
     if(!activeRoom||activeRoom.kind!=="group")return;
