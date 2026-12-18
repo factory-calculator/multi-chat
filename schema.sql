@@ -192,3 +192,11 @@ using (
  and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
  and public.is_conversation_member(((storage.foldername(name))[1])::uuid)
 );
+
+
+-- Group owners can remove other members; the owner cannot remove themselves.
+drop policy if exists "conversation creator removes group members" on public.conversation_members;
+create policy "conversation creator removes group members" on public.conversation_members
+for delete to authenticated
+using (public.is_conversation_creator(conversation_id) and user_id <> auth.uid());
+grant delete on public.conversation_members to authenticated;
